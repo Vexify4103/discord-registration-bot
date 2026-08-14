@@ -42,8 +42,16 @@ export const configSchema = z
 		DISCORD_APPLICATION_ID: snowflake,
 		DISCORD_GUILD_ID: snowflake,
 		BOT_LOG_WEBHOOK_URL: optionalDiscordWebhookUrl,
-		MONGODB_URI: z.string().min(1).refine((value) => /^mongodb(?:\+srv)?:\/\//.test(value), "MONGODB_URI muss eine gültige MongoDB-Verbindungsadresse sein."),
-		MONGODB_DATABASE: z.string().regex(/^[A-Za-z0-9_-]{1,63}$/).default("gaming_community"),
+		REGISTRATION_REVIEW_CHANNEL_ID: optionalSnowflake,
+		REGISTRATION_REVIEW_ROLE_ID: optionalSnowflake,
+		MONGODB_URI: z
+			.string()
+			.min(1)
+			.refine((value) => /^mongodb(?:\+srv)?:\/\//.test(value), "MONGODB_URI muss eine gültige MongoDB-Verbindungsadresse sein."),
+		MONGODB_DATABASE: z
+			.string()
+			.regex(/^[A-Za-z0-9_-]{1,63}$/)
+			.default("gaming_community"),
 		SQLITE_IMPORT_PATH: z.string().min(1).default("./data/bot.sqlite"),
 		MASTERY_HISTORY_RETENTION_DAYS: integer(730, 1),
 		VERIFIED_NAMED_ROLE_ID: snowflake,
@@ -100,6 +108,12 @@ export const configSchema = z
 		LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 	})
 	.superRefine((value, ctx) => {
+		if (Boolean(value.REGISTRATION_REVIEW_CHANNEL_ID) !== Boolean(value.REGISTRATION_REVIEW_ROLE_ID))
+			ctx.addIssue({
+				code: "custom",
+				path: ["REGISTRATION_REVIEW_CHANNEL_ID"],
+				message: "REGISTRATION_REVIEW_CHANNEL_ID und REGISTRATION_REVIEW_ROLE_ID müssen gemeinsam gesetzt werden.",
+			});
 		const roles = [value.VERIFIED_NAMED_ROLE_ID, value.VERIFIED_PRIVATE_ROLE_ID, value.UNREGISTERED_ROLE_ID];
 		if (new Set(roles).size !== roles.length)
 			ctx.addIssue({

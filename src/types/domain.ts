@@ -58,6 +58,30 @@ export interface RegistrationIdentity extends CanonicalRiotAccount {
 	opggUrl: string;
 }
 
+export const duplicateLinkRequestStatuses = ["PENDING", "PROCESSING", "APPROVED", "DENIED", "FAILED"] as const;
+export type DuplicateLinkRequestStatus = (typeof duplicateLinkRequestStatuses)[number];
+
+export interface DuplicateLinkRequest {
+	id: string;
+	pendingKey: string | null;
+	guildId: string;
+	requesterUserId: string;
+	conflictingUserId: string | null;
+	discordUsernameSnapshot: string;
+	displayName: string | null;
+	nameVisibility: NameVisibility;
+	identity: RegistrationIdentity;
+	source: "GUILD_COMMAND" | "DIRECT_MESSAGE";
+	status: DuplicateLinkRequestStatus;
+	reviewChannelId: string | null;
+	reviewMessageId: string | null;
+	reviewedByUserId: string | null;
+	reviewedAt: number | null;
+	createdAt: number;
+	expiresAt: number;
+	expiresAtDate: Date;
+}
+
 export interface RoleIds {
 	named: string;
 	private: string;

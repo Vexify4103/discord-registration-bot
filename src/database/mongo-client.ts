@@ -10,6 +10,7 @@ export const mongoCollections = {
 	auditEvents: "audit_events",
 	discordAuditOutbox: "discord_audit_outbox",
 	registrationAttempts: "registration_attempts",
+	duplicateLinkRequests: "duplicate_link_requests",
 	workerLeases: "worker_leases",
 	leagueProfiles: "league_profiles",
 	championMasteries: "champion_masteries",
@@ -108,6 +109,16 @@ export class MongoDatabaseContext {
 				{ key: { id: 1 }, name: "registration_attempts_id_unique", unique: true },
 				{ key: { guildId: 1, userId: 1 }, name: "registration_attempts_user_unique", unique: true },
 				{ key: { expiresAtDate: 1 }, name: "registration_attempts_ttl", expireAfterSeconds: 0 },
+			]),
+			this.indexes(mongoCollections.duplicateLinkRequests, [
+				{ key: { id: 1 }, name: "duplicate_link_requests_id_unique", unique: true },
+				{
+					key: { pendingKey: 1 },
+					name: "duplicate_link_requests_pending_unique",
+					unique: true,
+					partialFilterExpression: { pendingKey: { $type: "string" } },
+				},
+				{ key: { expiresAtDate: 1 }, name: "duplicate_link_requests_ttl", expireAfterSeconds: 0 },
 			]),
 			this.indexes(mongoCollections.workerLeases, [{ key: { name: 1 }, name: "worker_leases_name_unique", unique: true }]),
 			this.indexes(mongoCollections.leagueProfiles, [

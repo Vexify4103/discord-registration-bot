@@ -34,6 +34,17 @@ export async function diagnoseGuild(client: Client, guild: Guild, config: AppCon
 		if (!role) errors.push(i18n.t("permissions.roleMissing", { role: label }));
 	}
 	const me = guild.members.me ?? (await guild.members.fetchMe());
+	if (!config.REGISTRATION_REVIEW_CHANNEL_ID || !config.REGISTRATION_REVIEW_ROLE_ID) warnings.push(i18n.t("permissions.reviewNotConfigured"));
+	else {
+		const reviewRole = guild.roles.cache.get(config.REGISTRATION_REVIEW_ROLE_ID);
+		if (!reviewRole) errors.push(i18n.t("permissions.reviewRoleMissing"));
+		const reviewChannel = await guild.channels.fetch(config.REGISTRATION_REVIEW_CHANNEL_ID).catch(() => null);
+		if (!reviewChannel) errors.push(i18n.t("permissions.reviewChannelMissing"));
+		else if (!reviewChannel.isSendable() || !reviewChannel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]))
+			errors.push(i18n.t("permissions.reviewChannelUnavailable"));
+		if (reviewRole && !reviewRole.mentionable && !reviewChannel?.permissionsFor(me)?.has(PermissionFlagsBits.MentionEveryone))
+			warnings.push(i18n.t("permissions.reviewRoleNotMentionable"));
+	}
 	if (!client.options.intents.has(GatewayIntentBits.GuildMembers)) errors.push(i18n.t("permissions.intentMissing"));
 	const required = [
 		PermissionFlagsBits.ViewChannel,

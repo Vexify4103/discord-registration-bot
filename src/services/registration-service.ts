@@ -1,5 +1,5 @@
 import type { Logger } from "pino";
-import type { NameVisibility } from "../types/domain.js";
+import type { NameVisibility, RegistrationIdentity } from "../types/domain.js";
 import { DuplicatePuuidError, RegistrationRepository } from "../repositories/mongo/registration-repository.js";
 import { buildOpggUrl, OpggParser, parseRiotId, parseRiotPlatform, type ParsedOpggUrl } from "../parsers/opgg-parser.js";
 import { RiotAccountService } from "../integrations/riot/riot-account-service.js";
@@ -7,16 +7,20 @@ import { RiotAccountService } from "../integrations/riot/riot-account-service.js
 export type RegistrationResult =
 	| { kind: "success"; visibility: NameVisibility }
 	| {
-			kind:
-				| "invalid-opgg"
-				| "invalid-riot-id"
-				| "invalid-platform"
-				| "name-required"
-				| "name-not-allowed"
-				| "riot-not-found"
-				| "riot-unavailable"
-				| "duplicate-puuid";
+			kind: "duplicate-puuid";
+			conflictingUserId: string | null;
+			candidate: DuplicateRegistrationCandidate;
+	  }
+	| {
+			kind: "invalid-opgg" | "invalid-riot-id" | "invalid-platform" | "name-required" | "name-not-allowed" | "riot-not-found" | "riot-unavailable";
 	  };
+
+export interface DuplicateRegistrationCandidate {
+	discordUsernameSnapshot: string;
+	displayName: string | null;
+	nameVisibility: NameVisibility;
+	identity: RegistrationIdentity;
+}
 
 interface CommonRegisterInput {
 	guildId: string;
@@ -122,7 +126,17 @@ export class RegistrationService {
 					...(input.priority == null ? {} : { priority: input.priority }),
 				});
 			} catch (error) {
-				if (error instanceof DuplicatePuuidError) return { kind: "duplicate-puuid" };
+				if (error instanceof DuplicatePuuidError)
+					return {
+						kind: "duplicate-puuid",
+						conflictingUserId: error.conflictingUserId,
+						candidate: {
+							discordUsernameSnapshot: input.discordUsername,
+							displayName: visibility === "VISIBLE" ? name : null,
+							nameVisibility: visibility,
+							identity,
+						},
+					};
 				throw error;
 			}
 			return { kind: "success", visibility };

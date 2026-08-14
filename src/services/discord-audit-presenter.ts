@@ -61,7 +61,7 @@ export class DiscordAuditPresenter {
 		if (action.includes("ROLE")) return "auditLog.title.roleUpdate";
 		if (action === "SET_NICKNAME") return "auditLog.title.nicknameUpdate";
 		if (action === "REGISTRATION_DATA_DELETED") return "auditLog.title.dataProtection";
-		if (action.startsWith("REGISTRATION_") || action === "USER_UNREGISTERED") return "auditLog.title.registration";
+		if (action.startsWith("REGISTRATION_") || action.startsWith("DUPLICATE_LINK_") || action === "USER_UNREGISTERED") return "auditLog.title.registration";
 		if (action === "MEMBER_JOINED" || action === "MEMBER_LEFT") return "auditLog.title.memberLifecycle";
 		if (action.startsWith("CLEANUP_")) return "auditLog.title.cleanup";
 		if (action.startsWith("MIGRATION_")) return "auditLog.title.migration";
@@ -74,7 +74,7 @@ export class DiscordAuditPresenter {
 		if (action.includes("ROLE")) return "auditLog.reason.registrationSync";
 		if (action === "SET_NICKNAME") return "auditLog.reason.nicknameSync";
 		if (action === "REGISTRATION_DATA_DELETED") return "auditLog.reason.dataProtection";
-		if (action.startsWith("REGISTRATION_") || action === "USER_UNREGISTERED") return "auditLog.reason.registration";
+		if (action.startsWith("REGISTRATION_") || action.startsWith("DUPLICATE_LINK_") || action === "USER_UNREGISTERED") return "auditLog.reason.registration";
 		if (action === "MEMBER_JOINED" || action === "MEMBER_LEFT") return "auditLog.reason.memberLifecycle";
 		if (action.startsWith("CLEANUP_")) return "auditLog.reason.cleanup";
 		if (action.startsWith("MIGRATION_")) return "auditLog.reason.migration";
@@ -91,11 +91,12 @@ export class DiscordAuditPresenter {
 	}
 
 	private color(event: AuditEvent): number {
-		if (!["SUCCESS", "SUCCEEDED", "NO_OP", "NO-OP"].includes(event.result)) return event.result === "STARTED" ? WARNING : ERROR;
+		if (!["SUCCESS", "SUCCEEDED", "NO_OP", "NO-OP"].includes(event.result)) return ["STARTED", "PENDING", "RETRYABLE"].includes(event.result) ? WARNING : ERROR;
+		if (event.action === "DUPLICATE_LINK_DENIED") return WARNING;
 		if (event.action.startsWith("REMOVE_") || event.action.includes("UNREGISTERED") || event.action.includes("LEFT")) return WARNING;
 		if (event.action.includes("ROLE") || event.action === "SET_NICKNAME") return WARNING;
 		if (event.action.startsWith("CLEANUP_")) return ERROR;
-		return event.action.startsWith("REGISTRATION_") ? SUCCESS : INFO;
+		return event.action.startsWith("REGISTRATION_") || event.action === "DUPLICATE_LINK_APPROVED" ? SUCCESS : INFO;
 	}
 }
 

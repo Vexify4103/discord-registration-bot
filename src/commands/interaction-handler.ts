@@ -28,6 +28,9 @@ import { LeagueStatsWorker } from "../jobs/league-stats-worker.js";
 import { ChampionCatalog } from "../integrations/riot/champion-catalog.js";
 import type { AuditRepository } from "../repositories/mongo/audit-repository.js";
 import { handleStaffRegistrationModal, isStaffRegistrationModal, showStaffRegistrationModal } from "./staff-registration-modal.js";
+import type { DuplicateLinkRequestRepository } from "../repositories/mongo/duplicate-link-request-repository.js";
+import { handleDuplicateReviewButton, isDuplicateReviewButton, requestDuplicateReview } from "./duplicate-registration-review.js";
+import { handleDmRegistrationModal, isDmRegistrationButton, isDmRegistrationModal, showDmRegistrationModal } from "./dm-registration.js";
 
 export interface InteractionContext {
 	client: Client;
@@ -45,6 +48,7 @@ export interface InteractionContext {
 	leagueStats: LeagueStatsWorker;
 	champions: ChampionCatalog;
 	audits?: AuditRepository;
+	duplicateLinks: DuplicateLinkRequestRepository;
 }
 
 export async function handleInteraction(interaction: Interaction, context: InteractionContext): Promise<void> {
@@ -52,6 +56,9 @@ export async function handleInteraction(interaction: Interaction, context: Inter
 		if (interaction.isChatInputCommand()) await handleCommand(interaction, context);
 		else if (interaction.isUserContextMenuCommand()) await showStaffRegistrationModal(interaction, context);
 		else if (interaction.isModalSubmit() && isStaffRegistrationModal(interaction)) await handleStaffRegistrationModal(interaction, context);
+		else if (interaction.isModalSubmit() && isDmRegistrationModal(interaction)) await handleDmRegistrationModal(interaction, context);
+		else if (interaction.isButton() && isDmRegistrationButton(interaction)) await showDmRegistrationModal(interaction, context);
+		else if (interaction.isButton() && isDuplicateReviewButton(interaction)) await handleDuplicateReviewButton(interaction, context);
 		else if (interaction.isButton()) await handleButton(interaction, context);
 	} catch (error) {
 		context.logger.error({ error: safeErrorDetails(error), interactionId: interaction.id }, "Interaction failed");
@@ -87,7 +94,7 @@ async function handleCommand(interaction: ChatInputCommandInteraction, ctx: Inte
 			opgg: interaction.options.getString("opgg", true),
 			hideName: interaction.options.getBoolean("hide-name") ?? false,
 		});
-		await registrationReply(interaction, result, actor.id, ctx);
+		await registrationReply(interaction, result, actor.id, ctx, true);
 		return;
 	}
 	if (!ctx.permissions.isStaff(actor)) {
@@ -188,7 +195,13 @@ async function handleCommand(interaction: ChatInputCommandInteraction, ctx: Inte
 	}
 }
 
-async function registrationReply(interaction: ChatInputCommandInteraction, result: RegistrationResult, userId: string, ctx: InteractionContext): Promise<void> {
+async function registrationReply(
+	interaction: ChatInputCommandInteraction,
+	result: RegistrationResult,
+	userId: string,
+	ctx: InteractionContext,
+	allowDuplicateReview = false
+): Promise<void> {
 	const errors: Record<Exclude<RegistrationResult["kind"], "success">, Parameters<Localizer["t"]>[0]> = {
 		"invalid-opgg": "registration.invalidOpggUrl",
 		"invalid-riot-id": "registration.invalidRiotId",
@@ -199,6 +212,19 @@ async function registrationReply(interaction: ChatInputCommandInteraction, resul
 		"riot-unavailable": "registration.riotUnavailable",
 		"duplicate-puuid": "registration.duplicatePuuid",
 	};
+	if (result.kind === "duplicate-puuid" && allowDuplicateReview) {
+		const review = await requestDuplicateReview(ctx, userId, result, "GUILD_COMMAND");
+		await interaction.editReply(
+			ctx.i18n.t(
+				review === "created"
+					? "registration.duplicateReviewPending"
+					: review === "already-pending"
+						? "registration.duplicateReviewAlreadyPending"
+						: "registration.duplicateReviewUnavailable"
+			)
+		);
+		return;
+	}
 	if (result.kind !== "success") {
 		await interaction.editReply(ctx.i18n.t(errors[result.kind]));
 		return;
@@ -256,7 +282,13 @@ async function handleSetup(interaction: ChatInputCommandInteraction, actor: Guil
 			return;
 		}
 		await ctx.migrations.cancel(activeJob.id);
-		await ctx.audits?.create({ guildId: interaction.guildId!, actorUserId: actor.id, action: "MIGRATION_CANCELLED", result: "SUCCESS", metadata: { migrationJobId: activeJob.id } });
+		await ctx.audits?.create({
+			guildId: interaction.guildId!,
+			actorUserId: actor.id,
+			action: "MIGRATION_CANCELLED",
+			result: "SUCCESS",
+			metadata: { migrationJobId: activeJob.id },
+		});
 		await interaction.editReply(ctx.i18n.t("migration.activeCancelled"));
 		return;
 	}

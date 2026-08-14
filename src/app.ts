@@ -1,4 +1,4 @@
-import { ActivityType, Client, Events, GatewayIntentBits } from "discord.js";
+import { ActivityType, Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import type { Logger } from "pino";
 import { commandDefinitions } from "./commands/definitions.js";
 import { handleInteraction } from "./commands/interaction-handler.js";
@@ -42,6 +42,8 @@ import { RankRoleStartupSweep } from "./services/rank-role-startup-sweep.js";
 import { DiscordAuditOutboxRepository } from "./repositories/mongo/discord-audit-outbox-repository.js";
 import { DiscordAuditPresenter } from "./services/discord-audit-presenter.js";
 import { DiscordAuditLogWorker } from "./jobs/discord-audit-log-worker.js";
+import { DuplicateLinkRequestRepository } from "./repositories/mongo/duplicate-link-request-repository.js";
+import { createRegistrationDmHandler } from "./commands/dm-registration.js";
 
 export class BotApplication {
 	private readonly database: MongoDatabaseContext;
@@ -57,9 +59,9 @@ export class BotApplication {
 		private readonly logger: Logger
 	) {
 		this.database = new MongoDatabaseContext(config.MONGODB_URI, config.MONGODB_DATABASE, config.MASTERY_HISTORY_RETENTION_DAYS, logger);
-		const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers];
+		const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.DirectMessages];
 		if (config.BOT_MENTION_COMMANDS_ENABLED) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
-		this.client = new Client({ intents });
+		this.client = new Client({ intents, partials: [Partials.Channel] });
 		const i18n = new Localizer(config.BOT_LOCALE, config.BOT_TIME_ZONE);
 		const auditLogEnabled = Boolean(config.BOT_LOG_WEBHOOK_URL);
 		const registrations = new RegistrationRepository(this.database, config.REGISTRATION_DATA_RETENTION_DAYS, auditLogEnabled);
@@ -68,6 +70,7 @@ export class BotApplication {
 		const operations = new PendingOperationRepository(this.database);
 		const migrations = new MigrationRepository(this.database);
 		const audits = new AuditRepository(this.database, auditLogEnabled);
+		const duplicateLinks = new DuplicateLinkRequestRepository(this.database);
 		const auditOutbox = new DiscordAuditOutboxRepository(this.database);
 		const leases = new WorkerLeaseRepository(this.database);
 		const permissions = new PermissionService(config);
@@ -118,9 +121,11 @@ export class BotApplication {
 			leagueStats,
 			champions,
 			audits,
+			duplicateLinks,
 		};
 		this.client.on(Events.InteractionCreate, (interaction) => void handleInteraction(interaction, interactionContext));
 		this.client.on(Events.MessageCreate, createLeagueMentionHandler(interactionContext, logger));
+		this.client.on(Events.MessageCreate, createRegistrationDmHandler(interactionContext, logger));
 		this.client.on(Events.GuildMemberAdd, createGuildMemberAddHandler(registrations, reconciliation, audits, logger, i18n, config.JOIN_ENGAGEMENT_ENABLED));
 		this.client.on(Events.GuildMemberRemove, createGuildMemberRemoveHandler(registrations, audits, logger));
 		this.client.on(

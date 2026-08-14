@@ -29,6 +29,21 @@ Die Webhook-URL ist einem Bot-Token gleichzustellen: niemals in Git committen od
 
 Im Discord Developer Portal muss unter **Bot → Privileged Gateway Intents** der **Server Members Intent** aktiviert werden. Der Bot benötigt View Channels, Send Messages, Use Application Commands, Manage Nicknames, Manage Roles, Kick Members und **View Audit Log**, aber keine Administratorberechtigung.
 
+### Registrierung per DM und doppelte Riot-Konten
+
+Ein serverinstallierter Bot kann normale Direktnachrichten empfangen, ohne dass Mitglieder die App auf ihrem Benutzerkonto installieren. Schreibt ein Mitglied dem Bot eine DM, antwortet er mit einer deutschen Registrierungs-Embed-Karte und dem Button **Registrierung starten**. Riot-ID bzw. OP.GG-Link, persönlicher Name, Sichtbarkeit und Region werden anschließend in einem Modal abgefragt und nicht als normale Chatnachricht veröffentlicht. Neue, nicht registrierte Mitglieder erhalten dieselbe Karte automatisch, wenn `JOIN_ENGAGEMENT_ENABLED=true` gesetzt ist und ihre DM-Einstellungen die Zustellung erlauben.
+
+Versucht ein Mitglied über `/register` oder den DM-Dialog ein Riot-Konto zu verknüpfen, das bereits zu einem anderen Discord-Konto gehört, wird nichts sofort geändert. Mit den folgenden Einstellungen wird stattdessen eine 24 Stunden gültige Anfrage an einen privaten Teamkanal gesendet:
+
+```env
+REGISTRATION_REVIEW_CHANNEL_ID=
+REGISTRATION_REVIEW_ROLE_ID=
+```
+
+Die konfigurierte Rolle wird erwähnt. Berechtigt zum Bestätigen oder Ablehnen sind Mitglieder dieser Rolle sowie Serveradministratoren. Erst **Verknüpfung bestätigen** speichert den ausdrücklich genehmigten Duplicate-Override und synchronisiert Rollen und Nickname. Mehrfaches Absenden derselben offenen Anfrage erzeugt keinen weiteren Ping. Administrative Nickname-Änderungen und das Staff-Modal behalten ihren bereits genehmigten Zweitkonto-Flow.
+
+Der Freigabekanal muss für den Bot sichtbar und beschreibbar sein. Damit der Rollenhinweis tatsächlich eine Benachrichtigung auslöst, muss die Freigaberolle erwähnbar sein oder der Bot die entsprechende Erwähnungsberechtigung besitzen; die Startdiagnose meldet Abweichungen, verändert aber keine Rolle.
+
 Die Rollen werden nicht automatisch verändert. Die erwartete Reihenfolge ist Bot, Staff, Verifiziert, Verifiziert | Privat, Unregistriert, @everyone. Beide verifizierten Rollen müssen separat angezeigt werden; Unregistriert darf nicht separat angezeigt werden.
 
 Sichtbare Registrierungen verwenden `Name | RiotID#Tag`. Private Registrierungen verwenden `? | RiotID#Tag`; für sie bleibt `displayName=null`, sodass das Fragezeichen nur ein sichtbarer Platzhalter und kein gespeicherter Personenname ist.
@@ -44,7 +59,7 @@ Automatische Entfernungen nicht registrierter Mitglieder sind standardmäßig de
 - `/league profile`, `/league mastery`, `/league chart`, `/league top`, `/league refresh`, `/league roles`, `/league help` und `/league about` ersetzen die Discord-relevanten Profilfunktionen von OriannaBot.
 - Rangrollen verwenden ausschließlich den höheren Rang aus **Solo/Duo** und **Flex**. TFT wird vollständig ausgeschlossen. Ein erfolgreich geprüftes Konto ohne Solo-/Flex-Rang erhält die eigene Unranked-Rolle.
 - Mastery-Änderungen werden in MongoDB für standardmäßig 730 Tage gespeichert. Verlaufsdiagramme beginnen mit dem ersten erkannten Punktewechsel; historische Riot-Daten lassen sich nicht rückwirkend erzeugen.
-- `JOIN_ENGAGEMENT_ENABLED=true` sendet neuen, noch nicht registrierten Menschen eine deutsche Willkommens-DM mit dem Hinweis auf `/register`.
+- `JOIN_ENGAGEMENT_ENABLED=true` sendet neuen, noch nicht registrierten Menschen die interaktive deutsche Registrierungs-DM.
 - Optional akzeptiert `BOT_MENTION_COMMANDS_ENABLED=true` zusätzlich Orianna-artige Nachrichten wie `@Bot profil`, `@Bot mastery @Mitglied`, `@Bot stats Ahri`, `@Bot top Ahri`, `@Bot refresh` und `@Bot rollen`. Dafür müssen im Discord Developer Portal der **Message Content Intent** und für den Bot **Nachrichten anzeigen/senden** aktiviert sein.
 - Die Riot-Warteschlange verwendet standardmäßig mindestens 1.250 ms Abstand zwischen Anfragen und respektiert zusätzlich `Retry-After`.
 

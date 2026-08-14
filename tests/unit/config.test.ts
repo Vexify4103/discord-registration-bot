@@ -47,6 +47,20 @@ describe("Discord audit webhook configuration", () => {
 	});
 });
 
+describe("duplicate registration review configuration", () => {
+	it("keeps duplicate review optional", () => expect(configSchema.parse(requiredEnvironment).REGISTRATION_REVIEW_CHANNEL_ID).toBeUndefined());
+	it("requires the review channel and role together", () =>
+		expect(() => configSchema.parse({ ...requiredEnvironment, REGISTRATION_REVIEW_CHANNEL_ID: "100000000000000099" })).toThrow());
+	it("accepts a review channel and role", () => {
+		const config = configSchema.parse({
+			...requiredEnvironment,
+			REGISTRATION_REVIEW_CHANNEL_ID: "100000000000000099",
+			REGISTRATION_REVIEW_ROLE_ID: "100000000000000098",
+		});
+		expect(config.REGISTRATION_REVIEW_ROLE_ID).toBe("100000000000000098");
+	});
+});
+
 describe("rank role configuration", () => {
 	it("allows the feature to remain disabled without role IDs", () => expect(configSchema.parse(requiredEnvironment).RANK_ROLE_SYNC_ENABLED).toBe(false));
 	it("requires every distinct tier role when enabled", () =>

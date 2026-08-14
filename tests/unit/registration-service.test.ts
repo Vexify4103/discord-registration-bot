@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { OpggParser } from "../../src/parsers/opgg-parser.js";
 import { RegistrationService } from "../../src/services/registration-service.js";
+import { DuplicatePuuidError } from "../../src/repositories/mongo/registration-repository.js";
 
 const base = {
 	guildId: "guild-1",
@@ -43,6 +44,34 @@ describe("RegistrationService Riot-ID registration", () => {
 
 		expect(await service.registerRiotId({ ...base, platform: "UNKNOWN" })).toEqual({ kind: "invalid-platform" });
 		expect(byRiotId).not.toHaveBeenCalled();
+	});
+
+	it("returns the verified canonical identity for an administrative duplicate review", async () => {
+		const repository = repositoryMock();
+		repository.saveRegistered.mockRejectedValue(new DuplicatePuuidError("first-discord-account"));
+		const service = new RegistrationService(
+			repository as never,
+			new OpggParser(),
+			{ byRiotId: vi.fn().mockResolvedValue({ kind: "success", account: { puuid: "shared-puuid", gameName: "Canonical Name", tagLine: "EUW" } }) } as never,
+			{ error: vi.fn() } as never
+		);
+
+		const result = await service.registerRiotId({ ...base, overrideDuplicate: false, overrideAuthorized: false });
+
+		expect(result).toEqual({
+			kind: "duplicate-puuid",
+			conflictingUserId: "first-discord-account",
+			candidate: {
+				discordUsernameSnapshot: "second-account",
+				displayName: "Alex",
+				nameVisibility: "VISIBLE",
+				identity: expect.objectContaining({
+					puuid: "shared-puuid",
+					riotId: "Canonical Name#EUW",
+					platformRegion: "EUW1",
+				}),
+			},
+		});
 	});
 });
 

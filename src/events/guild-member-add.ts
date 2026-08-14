@@ -4,6 +4,7 @@ import type { RegistrationRepository } from "../repositories/mongo/registration-
 import type { MemberReconciliationService } from "../integrations/discord/member-reconciliation-service.js";
 import type { AuditRepository } from "../repositories/mongo/audit-repository.js";
 import type { Localizer } from "../localization/formatter.js";
+import { registrationDmPayload } from "../commands/dm-registration.js";
 
 export function createGuildMemberAddHandler(
 	registrations: RegistrationRepository,
@@ -26,7 +27,7 @@ export function createGuildMemberAddHandler(
 			await reconciliation.reconcile(member.guild.id, member.id);
 			if (joinEngagementEnabled && i18n && registration.status === "UNREGISTERED")
 				await member
-					.send(i18n.t("league.joinDm", { server: member.guild.name }))
+					.send(registrationDmPayload(i18n, member.id, member.guild.name))
 					.catch((error: unknown) => logger.info({ err: error, guildId: member.guild.id, userId: member.id }, "Join engagement DM could not be delivered"));
 		} catch (error) {
 			logger.error({ err: error, guildId: member.guild.id, userId: member.id }, "Guild member add processing failed");
