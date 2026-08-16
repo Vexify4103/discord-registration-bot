@@ -57,6 +57,7 @@ export const configSchema = z
 		VERIFIED_NAMED_ROLE_ID: snowflake,
 		VERIFIED_PRIVATE_ROLE_ID: snowflake,
 		UNREGISTERED_ROLE_ID: snowflake,
+		VIP_PROFILE_EDITOR_ROLE_ID: snowflake,
 		STAFF_ROLE_IDS: csv,
 		EXEMPT_ROLE_IDS: csv,
 		EXEMPT_USER_IDS: csv,

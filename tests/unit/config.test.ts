@@ -9,6 +9,7 @@ const requiredEnvironment = {
 	VERIFIED_NAMED_ROLE_ID: "100000000000000003",
 	VERIFIED_PRIVATE_ROLE_ID: "100000000000000004",
 	UNREGISTERED_ROLE_ID: "100000000000000005",
+	VIP_PROFILE_EDITOR_ROLE_ID: "100000000000000006",
 };
 
 describe("cleanup configuration", () => {
@@ -30,6 +31,13 @@ describe("bot presence configuration", () => {
 	it("uses a German activity by default", () => expect(configSchema.parse(requiredEnvironment).BOT_ACTIVITY_TEXT).toBe("Rollen-Tetris"));
 	it("rejects an empty activity", () => expect(() => configSchema.parse({ ...requiredEnvironment, BOT_ACTIVITY_TEXT: " " })).toThrow());
 	it("keeps mention commands opt-in", () => expect(configSchema.parse(requiredEnvironment).BOT_MENTION_COMMANDS_ENABLED).toBe(false));
+});
+
+describe("VIP profile editor configuration", () => {
+	it("requires a valid VIP profile editor role", () => {
+		expect(configSchema.parse(requiredEnvironment).VIP_PROFILE_EDITOR_ROLE_ID).toBe("100000000000000006");
+		expect(() => configSchema.parse({ ...requiredEnvironment, VIP_PROFILE_EDITOR_ROLE_ID: "invalid" })).toThrow();
+	});
 });
 
 describe("Discord audit webhook configuration", () => {

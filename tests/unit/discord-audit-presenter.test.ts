@@ -12,6 +12,7 @@ const config = configSchema.parse({
 	VERIFIED_NAMED_ROLE_ID: "100000000000000003",
 	VERIFIED_PRIVATE_ROLE_ID: "100000000000000004",
 	UNREGISTERED_ROLE_ID: "100000000000000005",
+	VIP_PROFILE_EDITOR_ROLE_ID: "100000000000000006",
 });
 
 const event = (overrides: Partial<AuditEvent> = {}): AuditEvent => ({

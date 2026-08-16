@@ -1,21 +1,12 @@
-import {
-	ActionRowBuilder,
-	ApplicationCommandType,
-	ContextMenuCommandBuilder,
-	MessageFlags,
-	ModalBuilder,
-	TextInputBuilder,
-	TextInputStyle,
-	type GuildMember,
-	type ModalSubmitInteraction,
-	type UserContextMenuCommandInteraction,
-} from "discord.js";
+import { ApplicationCommandType, ContextMenuCommandBuilder, MessageFlags, type GuildMember, type ModalSubmitInteraction, type UserContextMenuCommandInteraction } from "discord.js";
 import type { AppConfig } from "../config/schema.js";
 import type { MemberReconciliationService } from "../integrations/discord/member-reconciliation-service.js";
 import type { Localizer } from "../localization/formatter.js";
 import type { PermissionService } from "../services/permission-service.js";
 import type { RegistrationResult, RegistrationService } from "../services/registration-service.js";
 import { operationPriorities } from "../types/domain.js";
+import type { RegistrationRepository } from "../repositories/mongo/registration-repository.js";
+import { registrationModal, registrationModalValues } from "./registration-modal.js";
 
 const COMMAND_NAME_KEY = "command.contextRegister.name" as const;
 const MODAL_PREFIX = "staff-register";
@@ -26,6 +17,7 @@ interface StaffRegistrationModalContext {
 	permissions: PermissionService;
 	registrationService: RegistrationService;
 	reconciliation: MemberReconciliationService;
+	registrations: RegistrationRepository;
 }
 
 export function staffRegistrationContextCommand(i18n: Localizer): ContextMenuCommandBuilder {
@@ -58,49 +50,13 @@ export async function showStaffRegistrationModal(interaction: UserContextMenuCom
 		return;
 	}
 
-	const modal = new ModalBuilder()
-		.setCustomId(`${MODAL_PREFIX}:${interaction.guildId}:${member.id}:${actor.id}`)
-		.setTitle(ctx.i18n.t("modal.register.title"))
-		.addComponents(
-			row(
-				new TextInputBuilder()
-					.setCustomId("riot-account")
-					.setLabel(ctx.i18n.t("modal.register.riotAccountLabel"))
-					.setPlaceholder(ctx.i18n.t("modal.register.riotAccountPlaceholder"))
-					.setStyle(TextInputStyle.Short)
-					.setMaxLength(300)
-					.setRequired(true)
-			),
-			row(
-				new TextInputBuilder()
-					.setCustomId("display-name")
-					.setLabel(ctx.i18n.t("modal.register.nameLabel"))
-					.setPlaceholder(ctx.i18n.t("modal.register.namePlaceholder"))
-					.setStyle(TextInputStyle.Short)
-					.setMaxLength(80)
-					.setRequired(false)
-			),
-			row(
-				new TextInputBuilder()
-					.setCustomId("visibility")
-					.setLabel(ctx.i18n.t("modal.register.visibilityLabel"))
-					.setPlaceholder(ctx.i18n.t("modal.register.visibilityPlaceholder"))
-					.setStyle(TextInputStyle.Short)
-					.setValue(ctx.i18n.t("modal.register.visibilityDefault"))
-					.setMaxLength(12)
-					.setRequired(true)
-			),
-			row(
-				new TextInputBuilder()
-					.setCustomId("platform")
-					.setLabel(ctx.i18n.t("modal.register.platformLabel"))
-					.setPlaceholder(ctx.i18n.t("modal.register.platformPlaceholder"))
-					.setStyle(TextInputStyle.Short)
-					.setValue(ctx.config.DEFAULT_RIOT_PLATFORM_REGION)
-					.setMaxLength(8)
-					.setRequired(true)
-			)
-		);
+	const current = await ctx.registrations.get(interaction.guildId, member.id);
+	const modal = registrationModal(`${MODAL_PREFIX}:${interaction.guildId}:${member.id}:${actor.id}`, ctx.i18n.t("modal.register.title"), ctx.i18n, {
+		account: current?.riotId,
+		displayName: current?.displayName,
+		visibility: current?.nameVisibility,
+		platform: current?.platformRegion ?? ctx.config.DEFAULT_RIOT_PLATFORM_REGION,
+	});
 	await interaction.showModal(modal);
 }
 
@@ -131,39 +87,26 @@ export async function handleStaffRegistrationModal(interaction: ModalSubmitInter
 		await interaction.editReply(ctx.i18n.t(member.user.bot ? "registration.botNotAllowed" : "permissions.memberNotManageable"));
 		return;
 	}
-	const visibility = parseVisibility(interaction.fields.getTextInputValue("visibility"));
-	if (!visibility) {
+	const values = registrationModalValues(interaction);
+	if (!values) {
 		await interaction.editReply(ctx.i18n.t("registration.invalidVisibility"));
 		return;
 	}
-	const account = interaction.fields.getTextInputValue("riot-account").trim();
-	const name = interaction.fields.getTextInputValue("display-name").trim() || null;
 	const common = {
 		guildId,
 		userId,
 		actorUserId: actorId,
 		discordUsername: member.user.username,
-		name,
-		hideName: visibility === "HIDDEN",
+		name: values.displayName,
+		hideName: values.visibility === "HIDDEN",
 		overrideDuplicate: ctx.permissions.isAdministrator(actor),
 		overrideAuthorized: ctx.permissions.isAdministrator(actor),
 		priority: operationPriorities.STAFF,
 	};
-	const result = /^https?:\/\//i.test(account)
-		? await ctx.registrationService.register({ ...common, opgg: account })
-		: await ctx.registrationService.registerRiotId({ ...common, riotId: account, platform: interaction.fields.getTextInputValue("platform") });
+	const result = /^https?:\/\//i.test(values.account)
+		? await ctx.registrationService.register({ ...common, opgg: values.account })
+		: await ctx.registrationService.registerRiotId({ ...common, riotId: values.account, platform: values.platform });
 	await sendResult(interaction, result, userId, ctx);
-}
-
-function row(input: TextInputBuilder): ActionRowBuilder<TextInputBuilder> {
-	return new ActionRowBuilder<TextInputBuilder>().addComponents(input);
-}
-
-function parseVisibility(value: string): "VISIBLE" | "HIDDEN" | null {
-	const normalized = value.trim().toLocaleLowerCase("de-DE");
-	if (["sichtbar", "visible", "öffentlich", "oeffentlich"].includes(normalized)) return "VISIBLE";
-	if (["privat", "verborgen", "hidden"].includes(normalized)) return "HIDDEN";
-	return null;
 }
 
 function resultKey(result: Exclude<RegistrationResult, { kind: "success" }>, administrator: boolean): Parameters<Localizer["t"]>[0] {
@@ -180,19 +123,12 @@ function resultKey(result: Exclude<RegistrationResult, { kind: "success" }>, adm
 	}[result.kind] as Parameters<Localizer["t"]>[0];
 }
 
-async function sendResult(
-	interaction: ModalSubmitInteraction,
-	result: RegistrationResult,
-	userId: string,
-	ctx: StaffRegistrationModalContext
-): Promise<void> {
+async function sendResult(interaction: ModalSubmitInteraction, result: RegistrationResult, userId: string, ctx: StaffRegistrationModalContext): Promise<void> {
 	if (result.kind !== "success") {
 		const actor = await interaction.guild!.members.fetch(interaction.user.id);
 		await interaction.editReply(ctx.i18n.t(resultKey(result, ctx.permissions.isAdministrator(actor))));
 		return;
 	}
 	const sync = await ctx.reconciliation.reconcile(interaction.guildId!, userId);
-	await interaction.editReply(
-		ctx.i18n.t(sync.kind === "success" || sync.kind === "no-op" ? "registration.staffModalSuccess" : "registration.discordSyncPending")
-	);
+	await interaction.editReply(ctx.i18n.t(sync.kind === "success" || sync.kind === "no-op" ? "registration.staffModalSuccess" : "registration.discordSyncPending"));
 }

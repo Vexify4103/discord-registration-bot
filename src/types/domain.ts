@@ -71,7 +71,7 @@ export interface DuplicateLinkRequest {
 	displayName: string | null;
 	nameVisibility: NameVisibility;
 	identity: RegistrationIdentity;
-	source: "GUILD_COMMAND" | "DIRECT_MESSAGE";
+	source: "GUILD_COMMAND" | "DIRECT_MESSAGE" | "VIP_CONTEXT_MENU";
 	status: DuplicateLinkRequestStatus;
 	reviewChannelId: string | null;
 	reviewMessageId: string | null;

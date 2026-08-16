@@ -31,6 +31,7 @@ import { handleStaffRegistrationModal, isStaffRegistrationModal, showStaffRegist
 import type { DuplicateLinkRequestRepository } from "../repositories/mongo/duplicate-link-request-repository.js";
 import { handleDuplicateReviewButton, isDuplicateReviewButton, requestDuplicateReview } from "./duplicate-registration-review.js";
 import { handleDmRegistrationModal, isDmRegistrationButton, isDmRegistrationModal, showDmRegistrationModal } from "./dm-registration.js";
+import { handleVipProfileModal, isVipProfileContextCommand, isVipProfileModal, showVipProfileModal } from "./vip-profile-modal.js";
 
 export interface InteractionContext {
 	client: Client;
@@ -54,8 +55,10 @@ export interface InteractionContext {
 export async function handleInteraction(interaction: Interaction, context: InteractionContext): Promise<void> {
 	try {
 		if (interaction.isChatInputCommand()) await handleCommand(interaction, context);
+		else if (interaction.isUserContextMenuCommand() && isVipProfileContextCommand(interaction, context.i18n)) await showVipProfileModal(interaction, context);
 		else if (interaction.isUserContextMenuCommand()) await showStaffRegistrationModal(interaction, context);
 		else if (interaction.isModalSubmit() && isStaffRegistrationModal(interaction)) await handleStaffRegistrationModal(interaction, context);
+		else if (interaction.isModalSubmit() && isVipProfileModal(interaction)) await handleVipProfileModal(interaction, context);
 		else if (interaction.isModalSubmit() && isDmRegistrationModal(interaction)) await handleDmRegistrationModal(interaction, context);
 		else if (interaction.isButton() && isDmRegistrationButton(interaction)) await showDmRegistrationModal(interaction, context);
 		else if (interaction.isButton() && isDuplicateReviewButton(interaction)) await handleDuplicateReviewButton(interaction, context);

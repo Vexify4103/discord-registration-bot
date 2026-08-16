@@ -1,21 +1,10 @@
-import {
-	ActionRowBuilder,
-	ButtonBuilder,
-	ButtonStyle,
-	Colors,
-	EmbedBuilder,
-	ModalBuilder,
-	TextInputBuilder,
-	TextInputStyle,
-	type ButtonInteraction,
-	type Message,
-	type ModalSubmitInteraction,
-} from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Colors, EmbedBuilder, type ButtonInteraction, type Message, type ModalSubmitInteraction } from "discord.js";
 import type { Logger } from "pino";
 import type { InteractionContext } from "./interaction-handler.js";
 import type { Localizer } from "../localization/formatter.js";
 import type { RegistrationResult } from "../services/registration-service.js";
 import { requestDuplicateReview } from "./duplicate-registration-review.js";
+import { registrationModal, registrationModalValues } from "./registration-modal.js";
 
 const START_BUTTON_PREFIX = "dm-register:start";
 const MODAL_PREFIX = "dm-register:submit";
@@ -58,49 +47,13 @@ export async function showDmRegistrationModal(interaction: ButtonInteraction, ct
 		await interaction.reply(ctx.i18n.t("permissions.denied"));
 		return;
 	}
-	const modal = new ModalBuilder()
-		.setCustomId(`${MODAL_PREFIX}:${userId}`)
-		.setTitle(ctx.i18n.t("registration.dm.modalTitle"))
-		.addComponents(
-			row(
-				new TextInputBuilder()
-					.setCustomId("riot-account")
-					.setLabel(ctx.i18n.t("modal.register.riotAccountLabel"))
-					.setPlaceholder(ctx.i18n.t("modal.register.riotAccountPlaceholder"))
-					.setStyle(TextInputStyle.Short)
-					.setMaxLength(300)
-					.setRequired(true)
-			),
-			row(
-				new TextInputBuilder()
-					.setCustomId("display-name")
-					.setLabel(ctx.i18n.t("modal.register.nameLabel"))
-					.setPlaceholder(ctx.i18n.t("modal.register.namePlaceholder"))
-					.setStyle(TextInputStyle.Short)
-					.setMaxLength(80)
-					.setRequired(false)
-			),
-			row(
-				new TextInputBuilder()
-					.setCustomId("visibility")
-					.setLabel(ctx.i18n.t("modal.register.visibilityLabel"))
-					.setPlaceholder(ctx.i18n.t("modal.register.visibilityPlaceholder"))
-					.setStyle(TextInputStyle.Short)
-					.setValue(ctx.i18n.t("modal.register.visibilityDefault"))
-					.setMaxLength(12)
-					.setRequired(true)
-			),
-			row(
-				new TextInputBuilder()
-					.setCustomId("platform")
-					.setLabel(ctx.i18n.t("modal.register.platformLabel"))
-					.setPlaceholder(ctx.i18n.t("modal.register.platformPlaceholder"))
-					.setStyle(TextInputStyle.Short)
-					.setValue(ctx.config.DEFAULT_RIOT_PLATFORM_REGION)
-					.setMaxLength(8)
-					.setRequired(true)
-			)
-		);
+	const current = await ctx.registrations.get(ctx.config.DISCORD_GUILD_ID, userId);
+	const modal = registrationModal(`${MODAL_PREFIX}:${userId}`, ctx.i18n.t("registration.dm.modalTitle"), ctx.i18n, {
+		account: current?.riotId,
+		displayName: current?.displayName,
+		visibility: current?.nameVisibility,
+		platform: current?.platformRegion ?? ctx.config.DEFAULT_RIOT_PLATFORM_REGION,
+	});
 	await interaction.showModal(modal);
 }
 
@@ -121,27 +74,25 @@ export async function handleDmRegistrationModal(interaction: ModalSubmitInteract
 		await interaction.editReply(ctx.i18n.t(member?.user.bot ? "registration.botNotAllowed" : "registration.dm.guildMissing"));
 		return;
 	}
-	const visibility = parseVisibility(interaction.fields.getTextInputValue("visibility"));
-	if (!visibility) {
+	const values = registrationModalValues(interaction);
+	if (!values) {
 		await interaction.editReply(ctx.i18n.t("registration.invalidVisibility"));
 		return;
 	}
-	const account = interaction.fields.getTextInputValue("riot-account").trim();
-	const name = interaction.fields.getTextInputValue("display-name").trim() || null;
 	const common = {
 		guildId: guild.id,
 		userId,
 		actorUserId: userId,
 		discordUsername: member.user.username,
-		name,
-		hideName: visibility === "HIDDEN",
+		name: values.displayName,
+		hideName: values.visibility === "HIDDEN",
 	};
-	const result = /^https?:\/\//i.test(account)
-		? await ctx.registrationService.register({ ...common, opgg: account })
+	const result = /^https?:\/\//i.test(values.account)
+		? await ctx.registrationService.register({ ...common, opgg: values.account })
 		: await ctx.registrationService.registerRiotId({
 				...common,
-				riotId: account,
-				platform: interaction.fields.getTextInputValue("platform"),
+				riotId: values.account,
+				platform: values.platform,
 			});
 	await replyWithResult(interaction, result, userId, ctx);
 }
@@ -174,17 +125,6 @@ async function replyWithResult(interaction: ModalSubmitInteraction, result: Regi
 				: "registration.discordSyncPending"
 		)
 	);
-}
-
-function row(input: TextInputBuilder): ActionRowBuilder<TextInputBuilder> {
-	return new ActionRowBuilder<TextInputBuilder>().addComponents(input);
-}
-
-function parseVisibility(value: string): "VISIBLE" | "HIDDEN" | null {
-	const normalized = value.trim().toLocaleLowerCase("de-DE");
-	if (["sichtbar", "visible", "öffentlich", "oeffentlich"].includes(normalized)) return "VISIBLE";
-	if (["privat", "verborgen", "hidden"].includes(normalized)) return "HIDDEN";
-	return null;
 }
 
 function resultKey(result: Exclude<RegistrationResult, { kind: "success" } | { kind: "duplicate-puuid" }>): Parameters<Localizer["t"]>[0] {

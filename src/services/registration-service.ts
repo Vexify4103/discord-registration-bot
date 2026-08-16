@@ -126,7 +126,23 @@ export class RegistrationService {
 					...(input.priority == null ? {} : { priority: input.priority }),
 				});
 			} catch (error) {
-				if (error instanceof DuplicatePuuidError)
+				if (error instanceof DuplicatePuuidError) {
+					const existing = await this.registrations.get(input.guildId, input.userId);
+					if (existing?.duplicatePuuidOverride && existing.puuid === identity.puuid) {
+						await this.registrations.saveRegistered({
+							guildId: input.guildId,
+							userId: input.userId,
+							actorUserId: input.actorUserId,
+							discordUsername: input.discordUsername,
+							displayName: visibility === "VISIBLE" ? name : null,
+							nameVisibility: visibility,
+							identity,
+							overrideDuplicate: true,
+							overrideAuthorized: true,
+							...(input.priority == null ? {} : { priority: input.priority }),
+						});
+						return { kind: "success", visibility };
+					}
 					return {
 						kind: "duplicate-puuid",
 						conflictingUserId: error.conflictingUserId,
@@ -137,6 +153,7 @@ export class RegistrationService {
 							identity,
 						},
 					};
+				}
 				throw error;
 			}
 			return { kind: "success", visibility };

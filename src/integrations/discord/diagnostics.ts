@@ -34,6 +34,9 @@ export async function diagnoseGuild(client: Client, guild: Guild, config: AppCon
 		if (!role) errors.push(i18n.t("permissions.roleMissing", { role: label }));
 	}
 	const me = guild.members.me ?? (await guild.members.fetchMe());
+	const vipProfileRole = guild.roles.cache.get(config.VIP_PROFILE_EDITOR_ROLE_ID);
+	if (!vipProfileRole) errors.push(i18n.t("permissions.vipProfileRoleMissing"));
+	else if (me.roles.highest.comparePositionTo(vipProfileRole) <= 0) errors.push(i18n.t("permissions.vipProfileRoleOrder", { role: vipProfileRole.name }));
 	if (!config.REGISTRATION_REVIEW_CHANNEL_ID || !config.REGISTRATION_REVIEW_ROLE_ID) warnings.push(i18n.t("permissions.reviewNotConfigured"));
 	else {
 		const reviewRole = guild.roles.cache.get(config.REGISTRATION_REVIEW_ROLE_ID);

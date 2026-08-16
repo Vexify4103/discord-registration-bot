@@ -160,7 +160,13 @@ function reviewEmbed(request: DuplicateLinkRequest, i18n: Localizer): EmbedBuild
 			{ name: i18n.t("registration.review.visibility"), value: i18n.t(request.nameVisibility === "HIDDEN" ? "visibility.hidden" : "visibility.visible"), inline: true },
 			{
 				name: i18n.t("registration.review.source"),
-				value: i18n.t(request.source === "DIRECT_MESSAGE" ? "registration.review.sourceDm" : "registration.review.sourceGuild"),
+				value: i18n.t(
+					request.source === "DIRECT_MESSAGE"
+						? "registration.review.sourceDm"
+						: request.source === "VIP_CONTEXT_MENU"
+							? "registration.review.sourceVip"
+							: "registration.review.sourceGuild"
+				),
 				inline: true,
 			}
 		)

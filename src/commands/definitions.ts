@@ -1,6 +1,7 @@
 import { SlashCommandBuilder } from "discord.js";
 import { Localizer } from "../localization/formatter.js";
 import { staffRegistrationContextCommand } from "./staff-registration-modal.js";
+import { vipProfileContextCommand } from "./vip-profile-modal.js";
 
 export function commandDefinitions(i18n: Localizer) {
 	const memberCommand = (name: string, descriptionKey: Parameters<Localizer["t"]>[0]) =>
@@ -10,6 +11,7 @@ export function commandDefinitions(i18n: Localizer) {
 			.addUserOption((o) => o.setName("member").setDescription(i18n.t("command.member")).setRequired(true));
 	return [
 		staffRegistrationContextCommand(i18n),
+		vipProfileContextCommand(i18n),
 		new SlashCommandBuilder()
 			.setName("register")
 			.setDescription(i18n.t("command.register.description"))

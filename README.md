@@ -44,6 +44,18 @@ Die konfigurierte Rolle wird erwähnt. Berechtigt zum Bestätigen oder Ablehnen 
 
 Der Freigabekanal muss für den Bot sichtbar und beschreibbar sein. Damit der Rollenhinweis tatsächlich eine Benachrichtigung auslöst, muss die Freigaberolle erwähnbar sein oder der Bot die entsprechende Erwähnungsberechtigung besitzen; die Startdiagnose meldet Abweichungen, verändert aber keine Rolle.
 
+### VIP-Self-Service
+
+Mitglieder einer festgelegten Rolle können ihr eigenes League-Profil über **Rechtsklick auf das eigene Profil → Apps → Eigenes League-Profil ändern** bearbeiten:
+
+```env
+VIP_PROFILE_EDITOR_ROLE_ID=
+```
+
+Der Kontextbefehl funktioniert ausschließlich auf dem eigenen Discord-Profil. Rolle, Zielperson und Discord-Hierarchie werden beim Öffnen und erneut beim Absenden geprüft. VIPs können den persönlichen Anzeigenamen, die Namenssichtbarkeit, Riot-ID bzw. OP.GG-Link und die League-Region ändern. Ein neu ausgewähltes Riot-Konto, das bereits einem anderen Discord-Konto gehört, durchläuft denselben administrativen Bestätigungsprozess wie `/register`. Bereits bestätigte Zweitkonten müssen für reine Profiländerungen nicht erneut freigegeben werden.
+
+Die Bot-Rolle muss über der VIP-Profilrolle liegen. Die Startdiagnose prüft Rolle und Hierarchie, verändert sie aber nicht. Namenssichtbarkeit wird in den Registrierungsmodals als Radio-Auswahl und die Region als Dropdown angezeigt; Riot-ID und persönlicher Name bleiben Textfelder.
+
 Die Rollen werden nicht automatisch verändert. Die erwartete Reihenfolge ist Bot, Staff, Verifiziert, Verifiziert | Privat, Unregistriert, @everyone. Beide verifizierten Rollen müssen separat angezeigt werden; Unregistriert darf nicht separat angezeigt werden.
 
 Sichtbare Registrierungen verwenden `Name | RiotID#Tag`. Private Registrierungen verwenden `? | RiotID#Tag`; für sie bleibt `displayName=null`, sodass das Fragezeichen nur ein sichtbarer Platzhalter und kein gespeicherter Personenname ist.

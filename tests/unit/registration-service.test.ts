@@ -73,10 +73,35 @@ describe("RegistrationService Riot-ID registration", () => {
 			},
 		});
 	});
+
+	it("preserves a previously approved duplicate link for later profile edits", async () => {
+		const repository = repositoryMock();
+		repository.saveRegistered.mockRejectedValueOnce(new DuplicatePuuidError("first-discord-account")).mockResolvedValueOnce(undefined);
+		repository.get.mockResolvedValue({ duplicatePuuidOverride: true, puuid: "shared-puuid" });
+		const service = new RegistrationService(
+			repository as never,
+			new OpggParser(),
+			{ byRiotId: vi.fn().mockResolvedValue({ kind: "success", account: { puuid: "shared-puuid", gameName: "RUS Yasuicide", tagLine: "777" } }) } as never,
+			{ error: vi.fn() } as never
+		);
+
+		expect(await service.registerRiotId({ ...base, name: "Neuer Name", overrideDuplicate: false, overrideAuthorized: false })).toEqual({
+			kind: "success",
+			visibility: "VISIBLE",
+		});
+		expect(repository.saveRegistered).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				displayName: "Neuer Name",
+				overrideDuplicate: true,
+				overrideAuthorized: true,
+			})
+		);
+	});
 });
 
 function repositoryMock() {
 	return {
+		get: vi.fn().mockResolvedValue(undefined),
 		findRegisteredByRiotId: vi.fn().mockResolvedValue(undefined),
 		createAttempt: vi.fn().mockResolvedValue("attempt-1"),
 		removeAttempt: vi.fn().mockResolvedValue(undefined),
