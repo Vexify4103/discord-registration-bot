@@ -5,6 +5,7 @@ import { LeagueRepository } from "../repositories/mongo/league-repository.js";
 import { RegistrationRepository } from "../repositories/mongo/registration-repository.js";
 import { WorkerLeaseRepository } from "../repositories/mongo/worker-lease-repository.js";
 import { operationPriorities } from "../types/domain.js";
+import { DatabaseConnectionMonitor } from "./database-connection-monitor.js";
 
 export class LeagueStatsWorker {
 	private timer?: NodeJS.Timeout;
@@ -16,7 +17,8 @@ export class LeagueStatsWorker {
 		private readonly registrations: RegistrationRepository,
 		private readonly riot: RiotLeagueService,
 		private readonly leases: WorkerLeaseRepository,
-		private readonly logger: Logger
+		private readonly logger: Logger,
+		private readonly connection = new DatabaseConnectionMonitor(logger)
 	) {}
 
 	start(): void {
@@ -29,9 +31,13 @@ export class LeagueStatsWorker {
 	}
 
 	async tick(): Promise<void> {
-		if (this.running || this.authenticationPaused || !(await this.leases.acquire("league-stats", 15 * 60_000))) return;
+		if (this.running || this.authenticationPaused) return;
 		this.running = true;
+		let leased = false;
 		try {
+			leased = await this.leases.acquire("league-stats", 15 * 60_000);
+			this.connection.succeeded();
+			if (!leased) return;
 			const due = await this.league.due(Date.now(), this.config.LEAGUE_STATS_BATCH_SIZE);
 			if (!due.length) return;
 			let succeeded = 0;
@@ -57,10 +63,10 @@ export class LeagueStatsWorker {
 				"League stats synchronization batch completed"
 			);
 		} catch (error) {
-			this.logger.error({ err: error }, "League stats worker failed");
+			if (!this.connection.handled(error)) this.logger.error({ err: error }, "League stats worker failed");
 		} finally {
+			if (leased) await this.connection.release(this.leases, "league-stats");
 			this.running = false;
-			await this.leases.release("league-stats");
 		}
 	}
 

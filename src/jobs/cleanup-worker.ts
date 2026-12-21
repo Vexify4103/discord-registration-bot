@@ -7,6 +7,7 @@ import { PermissionService } from "../services/permission-service.js";
 import { Localizer } from "../localization/formatter.js";
 import { WorkerLeaseRepository } from "../repositories/mongo/worker-lease-repository.js";
 import { AuditRepository } from "../repositories/mongo/audit-repository.js";
+import { DatabaseConnectionMonitor } from "./database-connection-monitor.js";
 
 export class CleanupWorker {
 	private timer?: NodeJS.Timeout;
@@ -20,7 +21,8 @@ export class CleanupWorker {
 		private readonly i18n: Localizer,
 		private readonly leases: WorkerLeaseRepository,
 		private readonly audits: AuditRepository,
-		private readonly logger: Logger
+		private readonly logger: Logger,
+		private readonly connection = new DatabaseConnectionMonitor(logger)
 	) {}
 	start(): void {
 		if (!this.config.CLEANUP_ENABLED) {
@@ -34,9 +36,13 @@ export class CleanupWorker {
 		if (this.timer) clearInterval(this.timer);
 	}
 	async tick(): Promise<void> {
-		if (!this.config.CLEANUP_ENABLED || this.running || !(await this.leases.acquire("cleanup", 10 * 60_000))) return;
+		if (!this.config.CLEANUP_ENABLED || this.running) return;
 		this.running = true;
+		let leased = false;
 		try {
+			leased = await this.leases.acquire("cleanup", 10 * 60_000);
+			this.connection.succeeded();
+			if (!leased) return;
 			const cutoff = Date.now() - this.config.REGISTRATION_EXPIRY_DAYS * 86_400_000;
 			for (const row of await this.registrations.dueCleanup(cutoff))
 				await this.queue.run(`${row.guildId}:${row.userId}`, 70, async () => {
@@ -90,10 +96,10 @@ export class CleanupWorker {
 					}
 				});
 		} catch (error) {
-			this.logger.error({ err: error }, "Cleanup worker failed");
+			if (!this.connection.handled(error)) this.logger.error({ err: error }, "Cleanup worker failed");
 		} finally {
+			if (leased) await this.connection.release(this.leases, "cleanup");
 			this.running = false;
-			await this.leases.release("cleanup");
 		}
 	}
 }

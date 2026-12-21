@@ -5,6 +5,7 @@ import { safeErrorDetails } from "../logging/safe-error.js";
 import type { DiscordAuditOutboxRepository } from "../repositories/mongo/discord-audit-outbox-repository.js";
 import type { WorkerLeaseRepository } from "../repositories/mongo/worker-lease-repository.js";
 import type { DiscordAuditPresenter } from "../services/discord-audit-presenter.js";
+import { DatabaseConnectionMonitor } from "./database-connection-monitor.js";
 
 export class DiscordAuditLogWorker {
 	private readonly webhook?: WebhookClient;
@@ -16,7 +17,8 @@ export class DiscordAuditLogWorker {
 		private readonly outbox: DiscordAuditOutboxRepository,
 		private readonly presenter: DiscordAuditPresenter,
 		private readonly leases: WorkerLeaseRepository,
-		private readonly logger: Logger
+		private readonly logger: Logger,
+		private readonly connection = new DatabaseConnectionMonitor(logger)
 	) {
 		if (config.BOT_LOG_WEBHOOK_URL)
 			this.webhook = new WebhookClient({ url: config.BOT_LOG_WEBHOOK_URL }, { allowedMentions: { parse: [], users: [], roles: [], repliedUser: false } });
@@ -37,9 +39,13 @@ export class DiscordAuditLogWorker {
 	}
 
 	async tick(): Promise<void> {
-		if (!this.webhook || this.running || !(await this.leases.acquire("discord-audit-log", 60_000))) return;
+		if (!this.webhook || this.running) return;
 		this.running = true;
+		let leased = false;
 		try {
+			leased = await this.leases.acquire("discord-audit-log", 60_000);
+			this.connection.succeeded();
+			if (!leased) return;
 			const item = (await this.outbox.due(Date.now(), 1))[0];
 			if (!item) return;
 			try {
@@ -57,10 +63,10 @@ export class DiscordAuditLogWorker {
 				);
 			}
 		} catch (error) {
-			this.logger.error({ error: safeErrorDetails(error) }, "Discord audit log worker failed");
+			if (!this.connection.handled(error)) this.logger.error({ error: safeErrorDetails(error) }, "Discord audit log worker failed");
 		} finally {
+			if (leased) await this.connection.release(this.leases, "discord-audit-log");
 			this.running = false;
-			await this.leases.release("discord-audit-log");
 		}
 	}
 }

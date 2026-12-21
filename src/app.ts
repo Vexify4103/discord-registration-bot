@@ -8,6 +8,7 @@ import { createGuildMemberAddHandler } from "./events/guild-member-add.js";
 import { createGuildMemberRemoveHandler } from "./events/guild-member-remove.js";
 import { createGuildMemberUpdateHandler } from "./events/guild-member-update.js";
 import { CleanupWorker } from "./jobs/cleanup-worker.js";
+import { DatabaseConnectionMonitor } from "./jobs/database-connection-monitor.js";
 import { DiscordOperationWorker } from "./jobs/discord-operation-worker.js";
 import { MigrationWorker } from "./jobs/migration-worker.js";
 import { RetentionWorker } from "./jobs/retention-worker.js";
@@ -94,16 +95,17 @@ export class BotApplication {
 		const administrativeNicknameParser = new AdministrativeNicknameParser();
 		const administrativeNicknameService = new AdministrativeNicknameService(config, registrations, riot, logger);
 		const migrationService = new MigrationService(config, new LegacyNicknameParser(config.LEGACY_ALLOW_WHITESPACE_VARIATIONS), migrations, permissions, audits);
-		const riotSync = new RiotSyncWorker(config, registrations, riot, leases, logger);
-		const leagueStats = new LeagueStatsWorker(config, league, registrations, riotLeague, leases, logger);
+		const connection = new DatabaseConnectionMonitor(logger);
+		const riotSync = new RiotSyncWorker(config, registrations, riot, leases, logger, connection);
+		const leagueStats = new LeagueStatsWorker(config, league, registrations, riotLeague, leases, logger, connection);
 		this.workers = [
-			new DiscordAuditLogWorker(config, auditOutbox, new DiscordAuditPresenter(config, i18n), leases, logger),
-			new DiscordOperationWorker(config, operations, this.discordQueue, reconciliation, leases, logger),
-			new MigrationWorker(this.client, config, migrations, registrations, riot, leases, logger),
-			new CleanupWorker(this.client, config, registrations, permissions, this.discordQueue, i18n, leases, audits, logger),
+			new DiscordAuditLogWorker(config, auditOutbox, new DiscordAuditPresenter(config, i18n), leases, logger, connection),
+			new DiscordOperationWorker(config, operations, this.discordQueue, reconciliation, leases, logger, connection),
+			new MigrationWorker(this.client, config, migrations, registrations, riot, leases, logger, connection),
+			new CleanupWorker(this.client, config, registrations, permissions, this.discordQueue, i18n, leases, audits, logger, connection),
 			riotSync,
 			leagueStats,
-			new RetentionWorker(registrations, audits, leases, logger),
+			new RetentionWorker(registrations, audits, leases, logger, connection),
 		];
 		const interactionContext = {
 			client: this.client,

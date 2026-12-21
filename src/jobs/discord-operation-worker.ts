@@ -4,6 +4,7 @@ import { DiscordMemberMutationQueue } from "../queues/discord-member-mutation-qu
 import { PendingOperationRepository } from "../repositories/mongo/pending-operation-repository.js";
 import { MemberReconciliationService } from "../integrations/discord/member-reconciliation-service.js";
 import { WorkerLeaseRepository } from "../repositories/mongo/worker-lease-repository.js";
+import { DatabaseConnectionMonitor } from "./database-connection-monitor.js";
 
 export class DiscordOperationWorker {
 	private timer?: NodeJS.Timeout;
@@ -14,7 +15,8 @@ export class DiscordOperationWorker {
 		private readonly queue: DiscordMemberMutationQueue,
 		private readonly reconciliation: MemberReconciliationService,
 		private readonly leases: WorkerLeaseRepository,
-		private readonly logger: Logger
+		private readonly logger: Logger,
+		private readonly connection = new DatabaseConnectionMonitor(logger)
 	) {}
 
 	start(): void {
@@ -27,9 +29,12 @@ export class DiscordOperationWorker {
 
 	async tick(): Promise<void> {
 		if (this.running) return;
-		if (!(await this.leases.acquire("discord-operations", 60_000))) return;
 		this.running = true;
+		let leased = false;
 		try {
+			leased = await this.leases.acquire("discord-operations", 60_000);
+			this.connection.succeeded();
+			if (!leased) return;
 			for (const operation of await this.operations.due()) {
 				if (!(await this.operations.isCurrent(operation))) {
 					await this.operations.complete(operation.id);
@@ -42,10 +47,10 @@ export class DiscordOperationWorker {
 				});
 			}
 		} catch (error) {
-			this.logger.error({ err: error }, "Discord operation worker tick failed");
+			if (!this.connection.handled(error)) this.logger.error({ err: error }, "Discord operation worker tick failed");
 		} finally {
+			if (leased) await this.connection.release(this.leases, "discord-operations");
 			this.running = false;
-			await this.leases.release("discord-operations");
 		}
 	}
 }

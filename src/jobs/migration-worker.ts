@@ -7,6 +7,7 @@ import { MigrationRepository } from "../repositories/mongo/migration-repository.
 import { DuplicatePuuidError, RegistrationRepository } from "../repositories/mongo/registration-repository.js";
 import { WorkerLeaseRepository } from "../repositories/mongo/worker-lease-repository.js";
 import { buildOpggUrl } from "../parsers/opgg-parser.js";
+import { DatabaseConnectionMonitor } from "./database-connection-monitor.js";
 
 export class MigrationWorker {
 	private timer?: NodeJS.Timeout;
@@ -18,7 +19,8 @@ export class MigrationWorker {
 		private readonly registrations: RegistrationRepository,
 		private readonly riot: RiotAccountService,
 		private readonly leases: WorkerLeaseRepository,
-		private readonly logger: Logger
+		private readonly logger: Logger,
+		private readonly connection = new DatabaseConnectionMonitor(logger)
 	) {}
 	start(): void {
 		this.timer = setInterval(() => void this.tick(), 3_000);
@@ -30,11 +32,16 @@ export class MigrationWorker {
 
 	async tick(): Promise<void> {
 		if (this.running) return;
-		const job = await this.migrations.running(this.config.DISCORD_GUILD_ID);
-		if (!job) return;
-		if (!(await this.leases.acquire("migration", 60_000))) return;
 		this.running = true;
+		let leased = false;
+		let jobId: string | undefined;
 		try {
+			const job = await this.migrations.running(this.config.DISCORD_GUILD_ID);
+			this.connection.succeeded();
+			if (!job) return;
+			jobId = job.id;
+			leased = await this.leases.acquire("migration", 60_000);
+			if (!leased) return;
 			const item = await this.migrations.next(job.id);
 			if (!item) {
 				await this.migrations.finishIfDone(job.id);
@@ -188,10 +195,10 @@ export class MigrationWorker {
 			await this.applyUnregistered(member.id, member.user.username, member.joinedTimestamp ?? Date.now(), job.id, item.originalNickname, job.startedBy);
 			await this.migrations.completeItem(item, "UNREGISTERED", "RIOT_NOT_FOUND_UNREGISTERED");
 		} catch (error) {
-			this.logger.error({ err: error, jobId: job.id }, "Migration worker failed");
+			if (!this.connection.handled(error)) this.logger.error({ err: error, jobId }, "Migration worker failed");
 		} finally {
+			if (leased) await this.connection.release(this.leases, "migration");
 			this.running = false;
-			await this.leases.release("migration");
 		}
 	}
 
